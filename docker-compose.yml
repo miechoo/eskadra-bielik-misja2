@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: rag-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "${POSTGRES_EXPOSED_PORT:?Set POSTGRES_EXPOSED_PORT in .env}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?Set POSTGRES_USER in .env} -d ${POSTGRES_DB:?Set POSTGRES_DB in .env}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  llm:
+    build:
+      context: .\llm
+      args:
+        MODEL: ${LLM_MODEL:?Set LLM_MODEL in .env}
+    container_name: rag-llm
+    environment:
+      MODEL: ${LLM_MODEL:?Set LLM_MODEL in .env}
+    ports:
+      - "11434:8080"
+
+  embedding-model:
+    build:
+      context: .\embedding_model
+      args:
+        MODEL: ${EMBEDDING_MODEL:?Set EMBEDDING_MODEL in .env}
+    container_name: rag-embedding
+    environment:
+      MODEL: ${EMBEDDING_MODEL:?Set EMBEDDING_MODEL in .env}
+    ports:
+      - "11435:8080"
+
+  orchestration:
+    build:
+      context: .\orchestration
+    container_name: rag-orchestration
+    depends_on:
+      postgres:
+        condition: service_healthy
+      llm:
+        condition: service_started
+      embedding-model:
+        condition: service_started
+    environment:
+      EMBEDDING_URL: http://embedding-model:8080
+      LLM_URL: http://llm:8080
+      LLM_MODEL: ${LLM_MODEL:?Set LLM_MODEL in .env}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:?Set EMBEDDING_MODEL in .env}
+      POSTGRES_HOST: ${POSTGRES_HOST:?Set POSTGRES_HOST in .env}
+      POSTGRES_PORT: ${POSTGRES_PORT:?Set POSTGRES_PORT in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_TABLE: ${POSTGRES_TABLE:?Set POSTGRES_TABLE in .env}
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres_data:

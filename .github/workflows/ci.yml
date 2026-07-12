@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check Python syntax
+        run: python -m py_compile orchestration\main.py
+
+      - name: Check PowerShell scripts
+        shell: pwsh
+        run: |
+          $files = @('start_local.ps1', 'stop_local.ps1', 'test_local.ps1')
+          foreach ($file in $files) {
+            $null = [scriptblock]::Create((Get-Content -Raw $file))
+            Write-Host "OK $file"
+          }
+
+      - name: Example env must require a password
+        shell: pwsh
+        run: |
+          docker --version
+          docker compose version
+          docker compose --env-file .env.local.example config
+          if ($LASTEXITCODE -eq 0) {
+            throw ".env.local.example should not produce a runnable Compose config without POSTGRES_PASSWORD."
+          }
+          exit 0
